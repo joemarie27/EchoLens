@@ -1,0 +1,62 @@
+"""Docker Compose configuration for local development."""
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: signavision_postgres
+    environment:
+      POSTGRES_USER: signavision_user
+      POSTGRES_PASSWORD: signavision_password
+      POSTGRES_DB: signavision_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signavision_user -d signavision_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - signavision_network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: docker/Dockerfile
+    container_name: signavision_backend
+    environment:
+      DATABASE_URL: postgresql://signavision_user:signavision_password@postgres:5432/signavision_db
+      SECRET_KEY: your-super-secret-key-change-in-production
+      DEBUG: 'False'
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    networks:
+      - signavision_network
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Redis Cache (Optional)
+  redis:
+    image: redis:7-alpine
+    container_name: signavision_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - signavision_network
+
+volumes:
+  postgres_data:
+
+networks:
+  signavision_network:
+    driver: bridge
